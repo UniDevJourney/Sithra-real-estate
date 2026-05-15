@@ -1,0 +1,314 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  AGENT
+  BUYER
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum AgentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum VerificationDecision {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  DEACTIVATED
+}
+
+enum PropertyType {
+  APARTMENT
+  VILLA
+  PLOT
+  OFFICE
+  SHOP
+  COMMERCIAL
+  FARMHOUSE
+}
+
+enum ListingIntent {
+  SALE
+  RENT
+}
+
+enum Furnishing {
+  UNFURNISHED
+  SEMI_FURNISHED
+  FULLY_FURNISHED
+}
+
+enum PossessionStatus {
+  READY_TO_MOVE
+  UNDER_CONSTRUCTION
+  NEW_LAUNCH
+  RESALE
+}
+
+enum ConstructionStatus {
+  COMPLETED
+  UNDER_CONSTRUCTION
+  PLANNING
+}
+
+enum OwnershipType {
+  FREEHOLD
+  LEASEHOLD
+  COOPERATIVE
+  POWER_OF_ATTORNEY
+}
+
+enum InquiryType {
+  MESSAGE
+  CALLBACK
+  VISIT
+}
+
+enum InquiryStatus {
+  NEW
+  CONTACTED
+  CLOSED
+}
+
+model Role {
+  id    String   @id @default(cuid())
+  name  RoleName @unique
+  users User[]
+}
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String       @unique
+  phone        String?
+  passwordHash String
+  status       UserStatus   @default(ACTIVE)
+  roleId       String
+  role         Role         @relation(fields: [roleId], references: [id])
+  agentProfile AgentProfile?
+  favorites    Favorite[]
+  savedSearches SavedSearch[]
+  buyerInquiries Inquiry[]  @relation("BuyerInquiries")
+  adminNotes   AdminNote[]
+  auditLogs    AuditLog[]   @relation("ActorAuditLogs")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model AgentProfile {
+  id                  String              @id @default(cuid())
+  userId              String              @unique
+  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profilePhotoUrl     String?
+  yearsExperience     Int
+  specialization      String[]
+  serviceAreas        String[]
+  reraRegistrationNo  String?
+  reraCertificateUrl  String?
+  identityProofUrl    String?
+  businessProofUrl    String?
+  companyAffiliation  String?
+  status              AgentStatus         @default(PENDING)
+  verifiedAgent       Boolean             @default(false)
+  companyApproved     Boolean             @default(false)
+  preferredContact    String              @default("Phone")
+  verification        AgentVerification?
+  listings            PropertyListing[]
+  receivedInquiries   Inquiry[]           @relation("AgentInquiries")
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+}
+
+model AgentVerification {
+  id                 String               @id @default(cuid())
+  agentId            String               @unique
+  agent              AgentProfile         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  decision           VerificationDecision @default(PENDING)
+  experienceChecked  Boolean              @default(false)
+  reraChecked        Boolean              @default(false)
+  documentChecked    Boolean              @default(false)
+  identityChecked    Boolean              @default(false)
+  companyFitChecked  Boolean              @default(false)
+  notes              String?
+  reviewedById       String?
+  reviewedAt         DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+}
+
+model PropertyListing {
+  id                 String              @id @default(cuid())
+  agentId            String
+  agent              AgentProfile        @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  title              String
+  slug               String              @unique
+  description        String
+  price              Int
+  address            String
+  city               String
+  locality           String
+  latitude           Float?
+  longitude          Float?
+  propertyType       PropertyType
+  intent             ListingIntent
+  bedrooms           Int?
+  bathrooms          Int?
+  balconies          Int?
+  parking            Int?
+  furnishing         Furnishing
+  floorNumber        Int?
+  totalFloors        Int?
+  carpetAreaSqFt     Int?
+  builtUpAreaSqFt    Int?
+  plotAreaSqFt       Int?
+  possessionStatus   PossessionStatus
+  constructionStatus ConstructionStatus
+  ownershipType      OwnershipType
+  reraProjectNo      String?
+  contactName        String
+  contactPhone       String
+  contactEmail       String
+  preferredContact   String
+  status             ListingStatus       @default(DRAFT)
+  featured           Boolean             @default(false)
+  verified           Boolean             @default(false)
+  approvedAt         DateTime?
+  rejectedReason     String?
+  publishedAt        DateTime?
+  images             PropertyImage[]
+  amenities          PropertyAmenity[]
+  favorites          Favorite[]
+  inquiries          Inquiry[]
+  views              PropertyView[]
+  adminNotes         AdminNote[]
+  auditLogs          AuditLog[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([city, locality])
+  @@index([status, featured])
+  @@index([intent, propertyType])
+}
+
+model PropertyImage {
+  id        String          @id @default(cuid())
+  listingId String
+  listing   PropertyListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+}
+
+model Amenity {
+  id         String             @id @default(cuid())
+  name       String             @unique
+  icon       String?
+  properties PropertyAmenity[]
+}
+
+model PropertyAmenity {
+  id        String          @id @default(cuid())
+  listingId String
+  amenityId String
+  listing   PropertyListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  amenity   Amenity         @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, amenityId])
+}
+
+model Favorite {
+  id        String          @id @default(cuid())
+  userId    String
+  listingId String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing   PropertyListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@unique([userId, listingId])
+}
+
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  filters   Json
+  alertsOn  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Inquiry {
+  id            String          @id @default(cuid())
+  listingId     String
+  buyerId       String
+  agentId       String
+  listing       PropertyListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer         User            @relation("BuyerInquiries", fields: [buyerId], references: [id], onDelete: Cascade)
+  agent         AgentProfile    @relation("AgentInquiries", fields: [agentId], references: [id], onDelete: Cascade)
+  type          InquiryType     @default(MESSAGE)
+  status        InquiryStatus   @default(NEW)
+  message       String
+  preferredDate DateTime?
+  phone         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model PropertyView {
+  id        String          @id @default(cuid())
+  listingId String
+  listing   PropertyListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  userId    String?
+  ipHash    String?
+  createdAt DateTime        @default(now())
+
+  @@index([listingId, createdAt])
+}
+
+model AdminNote {
+  id        String           @id @default(cuid())
+  adminId   String
+  listingId String?
+  agentId   String?
+  note      String
+  admin     User             @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  listing   PropertyListing? @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime         @default(now())
+}
+
+model AuditLog {
+  id        String           @id @default(cuid())
+  actorId   String?
+  actor     User?            @relation("ActorAuditLogs", fields: [actorId], references: [id], onDelete: SetNull)
+  listingId String?
+  listing   PropertyListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime         @default(now())
+}
